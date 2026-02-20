@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from db.deps import conn_to_db, save_message_and_trim, get_last_messages, 
+from db.deps import conn_to_db, save_message_and_trim, get_last_messages
 from llm.deps import get_top_k_chunks
 from llm.deps import llm
 from db.schemas import TextIn
@@ -16,9 +16,8 @@ def ask_llm(payload: TextIn, conn = Depends(conn_to_db)):
 
     history = get_last_messages(conn, user, limit=10)
 
-    history_text = "\n".join(
-        f"{msg.role}: {msg.content}" for msg in history
-    )
+    history_text = "\n".join(history)
+    
 
     chunks = get_top_k_chunks(question, conn, k=5)
 

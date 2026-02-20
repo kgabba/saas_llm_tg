@@ -1,5 +1,5 @@
 services:
-  db:
+  saas_db:
     image: pgvector/pgvector:pg16
     container_name: saas_db
     restart: always
@@ -12,14 +12,14 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  app:
+  saas_app:
     build:
       context: .
       dockerfile: dockerfile
     container_name: saas_app
     restart: always
     depends_on:
-      - db
+      - saas_db
     environment:
       DB_URL: ${DB_URL}
       API_KEY: ${API_KEY}
@@ -33,8 +33,8 @@ services:
     container_name: saas_bot
     restart: always
     depends_on:
-      - app        # ждём, пока поднимется backend
-      - db
+      - saas_app        # ждём, пока поднимется backend
+      - saas_db
     environment:
       BOT_TOKEN: ${BOT_TOKEN}
       API_BASE_URL: ${API_BASE_URL}  # адрес API, чтобы бот мог к нему обращаться
@@ -45,7 +45,7 @@ services:
     container_name: saas_pgadmin
     restart: always
     depends_on:
-      - db
+      - saas_db
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PG_ADMIN_USER}
       PGADMIN_DEFAULT_PASSWORD: ${PG_ADMIN_PASSWORD}
