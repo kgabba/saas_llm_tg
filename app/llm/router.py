@@ -3,7 +3,6 @@ from db.deps import conn_to_db, save_message_and_trim, get_last_messages,
 from llm.deps import get_top_k_chunks
 from llm.deps import llm
 from db.schemas import TextIn
-from tg.deps import get_user_from_telegram
 
 router_llm = APIRouter(prefix="/llm", tags=["LLM"])
 

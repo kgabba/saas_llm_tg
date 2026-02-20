@@ -12,3 +12,6 @@ python-docx
 psycopg2-binary
 python-multipart
 aiogram
+io
+asyncio
+aiohttp

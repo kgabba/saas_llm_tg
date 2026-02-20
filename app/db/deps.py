@@ -1,6 +1,6 @@
 import os
 from sqlalchemy import create_engine,select, delete, desc, insert
-from models import ChatMessage
+from db.models import ChatMessage
 engine = create_engine(os.getenv("DB_URL"), pool_pre_ping=True)
 
 DB_URL = os.getenv("DB_URL")
