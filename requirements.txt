@@ -1,0 +1,14 @@
+fastapi
+pydantic
+uvicorn
+sqlalchemy
+pgvector
+langchain
+langchain-openai 
+langchain-text-splitters
+langchain-community
+pypdf
+python-docx
+psycopg2-binary
+python-multipart
+aiogram

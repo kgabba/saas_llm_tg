@@ -1,0 +1,59 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: saas_db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: dockerfile
+    container_name: saas_app
+    restart: always
+    depends_on:
+      - db
+    environment:
+      DB_URL: ${DB_URL}
+      API_KEY: ${API_KEY}
+    ports:
+      - "8000:8000"
+
+  bot:
+    build:
+      context: .
+      dockerfile: dockerfile
+    container_name: saas_bot
+    restart: always
+    depends_on:
+      - app        # ждём, пока поднимется backend
+      - db
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      API_BASE_URL: ${API_BASE_URL}  # адрес API, чтобы бот мог к нему обращаться
+    command: ["python", "tg/tg_main.py"]  # запускаем скрипт бота
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: saas_pgadmin
+    restart: always
+    depends_on:
+      - db
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PG_ADMIN_USER}
+      PGADMIN_DEFAULT_PASSWORD: ${PG_ADMIN_PASSWORD}
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+volumes:
+  postgres_data:
+  pgadmin_data:
