@@ -1,5 +1,5 @@
 from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped
-from sqlalchemy import func
+from sqlalchemy import Text, func, Column, String
 from datetime import datetime
 from pgvector.sqlalchemy import Vector
 
@@ -23,3 +23,15 @@ class ChatMessage(Base):
     role: Mapped[str]
     content: Mapped[str]
 
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    user = Column(String, primary_key=True)
+    state = Column(String, default="browsing")
+
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    user = Column(String, index=True)
+    details = Column(Text) 

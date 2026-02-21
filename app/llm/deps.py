@@ -6,6 +6,7 @@ from typing import List
 from pypdf import PdfReader
 import docx  # python-docx
 from sqlalchemy import text
+from db.models import UserSession
 
 API_KEY = os.getenv("API_KEY")
 #BASE_URL = "https://aleron-llm.neuraldeep.tech/"
@@ -31,34 +32,34 @@ text_splitter = RecursiveCharacterTextSplitter(
     chunk_overlap=200,  # перекрытие
 )
 
-def chunk_and_embed_to_db(text_data: str, conn):
+
+
+async def chunk_and_embed_to_db(text_data: str, conn):
+
     docs = text_splitter.create_documents([text_data])
     chunks = [d.page_content for d in docs]
 
     vectors = embeddings_model.embed_documents(chunks)
-
     for chunk, vec in zip(chunks, vectors):
-        vec_str = "[" + ",".join(str(x) for x in vec) + "]"
+        vec_str = "[" + ",".join(map(str, vec)) + "]"   # лучше map(str, vec) чем str(x) в цикле
 
-        conn.execute(
-        text("""
-        INSERT INTO embeds (text, embedding)
-        VALUES (:text, CAST(:embedding AS vector))
-        """),
-        {
-        "text": chunk,
-        "embedding": vec_str,
-        },
+        await conn.execute(                             # ← добавить await
+            text("""
+            INSERT INTO embeds (text, embedding)
+            VALUES (:text, CAST(:embedding AS vector))
+            """),
+            {"text": chunk, "embedding": vec_str},
         )
 
-    conn.commit()
+    await conn.commit()                                 # ← добавить await
     return len(chunks)
 
-def get_top_k_chunks(question: str, conn, k: int = 3) -> list[str]:
+
+async def get_top_k_chunks(question: str, conn, k: int = 3) -> list[str]:
     q_vec = embeddings_model.embed_query(question)
     q_vec_str = "[" + ",".join(str(x) for x in q_vec) + "]"
 
-    result = conn.execute(
+    result = await conn.execute(
     text("""
         SELECT text
         FROM embeds
@@ -123,10 +124,13 @@ def extract_text_from_bytes(file_bytes: bytes, filename: str) -> str:
     raise ValueError("Поддерживаются только .pdf и .docx")
 
 
-def chunk_and_embed_file(file_bytes: bytes, filename: str, conn) -> int:
+async def chunk_and_embed_file(file_bytes: bytes, filename: str, conn) -> int:
     """Читает файл → вытаскивает текст → режет на чанки → пишет эмбеддинги в БД."""
     text = extract_text_from_bytes(file_bytes, filename)
     if not text.strip():
         return 0
 
-    return chunk_and_embed_to_db(text, conn)
+    return await chunk_and_embed_to_db(text, conn)
+
+
+

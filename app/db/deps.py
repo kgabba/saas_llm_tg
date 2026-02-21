@@ -1,46 +1,48 @@
+from collections.abc import AsyncGenerator
 import os
-from sqlalchemy import create_engine,select, delete, desc, insert
-from db.models import ChatMessage
-engine = create_engine(os.getenv("DB_URL"), pool_pre_ping=True)
+from sqlalchemy import select, delete, desc, insert, update, text
+from contextlib import asynccontextmanager
+from db.models import ChatMessage, UserSession, Order
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+engine = create_async_engine(os.getenv("DB_URL"), pool_pre_ping=True)
 DB_URL = os.getenv("DB_URL")
 
-#подключение к бд
-def conn_to_db():
-    conn = engine.connect()
-    trans = conn.begin()
+@asynccontextmanager
+async def conn_to_db() -> AsyncConnection:
+    conn: AsyncConnection = await engine.connect()
     try:
         yield conn
-        trans.commit()
-    except:
-        trans.rollback()
+        await conn.commit()
+    except Exception:
+        await conn.rollback()
         raise
     finally:
-        conn.close()
+        await conn.close()
 
-#история сообщений для контекстного окна
-def get_last_messages(db, user: str, limit: int = 10):
+
+async def get_last_messages(conn, user: str, limit: int = 10):
     stmt = (
         select(ChatMessage)
         .where(ChatMessage.user == user)
         .order_by(desc(ChatMessage.created_at))
         .limit(limit)
     )
+    result = await conn.execute(stmt)
+    rows = result.scalars().all()
+    return list(reversed(rows))
 
-    result = db.execute(stmt).scalars().all()
-    return list(reversed(result))
 
-#удаление старых сообщений
-def save_message_and_trim(conn, user: str, role: str, content: str, keep: int = 10):
+async def save_message_and_trim(conn, user: str, role: str, content: str, keep: int = 10):
     # вставка
-    conn.execute(
+    await conn.execute(
         insert(ChatMessage).values(
             user=user,
             role=role,
             content=content
         )
     )
-
     # удаление старых
     subquery = (
         select(ChatMessage.id)
@@ -48,8 +50,40 @@ def save_message_and_trim(conn, user: str, role: str, content: str, keep: int = 
         .order_by(desc(ChatMessage.created_at))
         .offset(keep)
     )
-
-    conn.execute(
-        delete(ChatMessage)
-        .where(ChatMessage.id.in_(subquery))
+    await conn.execute(
+        delete(ChatMessage).where(ChatMessage.id.in_(subquery))
     )
+
+
+async def get_user_state(conn, user: str) -> str:
+    stmt = select(UserSession.state).where(UserSession.user == user)
+    result = await conn.execute(stmt)
+    state = result.scalar_one_or_none()
+
+    if state is None:
+        await conn.execute(insert(UserSession).values(user=user, state="browsing"))
+        await conn.commit()           # ← важно!
+        return "browsing"
+    
+    return state
+
+
+async def set_user_state(conn, user: str, state: str):
+    await conn.execute(
+        update(UserSession)
+        .where(UserSession.user == user)
+        .values(state=state)
+    )
+
+
+async def create_order(conn, user: str, history_text: str):
+    await conn.execute(
+        insert(Order).values(
+            user=user,
+            details=history_text
+        )
+    )
+
+async def get_db_conn() -> AsyncGenerator[AsyncConnection, None]:
+    async with conn_to_db() as conn:          # ← используем уже существующий cm
+        yield conn

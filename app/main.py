@@ -3,32 +3,40 @@ from contextlib import asynccontextmanager
 import os
 from db.models import Base
 import uvicorn
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
 from scripts.adder import router_adder
 from llm.router import router_llm
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.url = os.getenv(
+    db_url = os.getenv(
         "DB_URL",
-        "postgresql://postgres:password@localhost:5432/postgres"
+        "postgresql+asyncpg://postgres:password@localhost:5432/postgres"
     )
 
-    app.state.engine = create_engine(app.state.url)
+    engine: AsyncEngine = create_async_engine(
+        db_url,
+        echo=False,                     # можно включить True для отладки
+        pool_pre_ping=True,             # полезно для долгоживущих контейнеров
+    )
 
-    # не работает без этого поле vector в PostgreSQL
-    with app.state.engine.connect() as conn:
-        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        conn.commit()
+    # 1. Создаём расширение vector
+    async with engine.connect() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        await conn.commit()
 
-    # создаём таблицы
-    Base.metadata.create_all(app.state.engine)
+    # 2. Создаём таблицы (правильный асинхронный способ)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    app.state.engine = engine
 
     yield
 
-    # корректно закрываем engine
-    app.state.engine.dispose()
+    # 3. Корректное закрытие
+    await engine.dispose()
 
 
 api = FastAPI(lifespan=lifespan)
@@ -36,7 +44,13 @@ api = FastAPI(lifespan=lifespan)
 api.include_router(router_adder)
 api.include_router(router_llm)
 
-if __name__ == '__main__':
-    uvicorn.run(app='main:api', host='0.0.0.0', port=8000, reload=True)
 
+if __name__ == '__main__':
+    uvicorn.run(
+        "main:api",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )
 

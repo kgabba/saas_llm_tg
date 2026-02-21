@@ -15,7 +15,7 @@ dp = Dispatcher()
 @dp.message(CommandStart())
 async def cmd_start(message: Message):
     await message.answer(
-        "Добро пожаловать!\n\n"
+        "Здравствуйте! Напишите ваш вопрос 😊"
     )
 
 @dp.message()
